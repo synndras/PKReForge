@@ -13,7 +13,7 @@ namespace PKForge.App;
 
 [Activity(Theme = "@style/Maui.SplashTheme", MainLauncher = true,
     Icon = "@mipmap/pkforge", RoundIcon = "@mipmap/pkforge_round",
-    ScreenOrientation = ScreenOrientation.SensorLandscape,
+    ScreenOrientation = ScreenOrientation.Sensor,
     // Resize, not pan: the keyboard inset reaches SafeAreaListener, which lifts the content above it.
     WindowSoftInputMode = SoftInput.AdjustResize,
     ConfigurationChanges = ConfigChanges.ScreenSize | ConfigChanges.Orientation | ConfigChanges.UiMode | ConfigChanges.ScreenLayout | ConfigChanges.SmallestScreenSize | ConfigChanges.Density

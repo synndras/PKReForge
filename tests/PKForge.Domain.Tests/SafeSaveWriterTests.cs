@@ -28,6 +28,20 @@ public sealed class SafeSaveWriterTests
     }
 
     [Fact]
+    public async Task ReadOnlySourceIsRejectedBeforeBackupOrWrite()
+    {
+        var backup = new FakeBackupService();
+        var access = new FakeFileAccess(canWrite: false);
+        var writer = new SafeSaveWriter(new FakeSaveEngine(valid: true), backup, access);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => writer.WriteAsync(
+            "content://readonly", Snapshot([1, 2, 3]), new byte[] { 4, 5, 6 }).AsTask());
+
+        Assert.Equal(0, backup.Calls);
+        Assert.Equal(0, access.Writes);
+    }
+
+    [Fact]
     public async Task ValidCandidateBacksUpBeforeSingleWrite()
     {
         var engine = new FakeSaveEngine(valid: true);
@@ -150,12 +164,13 @@ public sealed class SafeSaveWriterTests
         public ValueTask<ReadOnlyMemory<byte>> ReadAsync(string backupId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     }
 
-    private sealed class FakeFileAccess : ISaveFileAccess
+    private sealed class FakeFileAccess(bool canWrite = true) : ISaveFileAccess
     {
         public int Writes { get; private set; }
         public int WriteOrder { get; private set; } = -1;
 
         public ValueTask<ReadOnlyMemory<byte>> ReadAsync(string documentId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+        public ValueTask<bool> CanWriteAsync(string documentId, CancellationToken cancellationToken = default) => ValueTask.FromResult(canWrite);
         public ValueTask WriteAtomicallyAsync(string documentId, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
         {
             Writes++;

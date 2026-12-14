@@ -1,10 +1,10 @@
 <p align="center"><img src="docs/images/logo-transparent.png" alt="PKForge" width="140" /></p>
 
-<p align="center"><b>A Pokémon save editor and bank for Android, with support for dual-screen handhelds.</b></p>
+<p align="center"><b>PKForge Nexus</b><br />One Pokémon library. Every platform.</p>
 
 <p align="center">
   <a href="https://discord.gg/bMtzZmTDfu"><img src="https://img.shields.io/badge/Discord-Join%20the%20server-5865F2?logo=discord&logoColor=white" alt="Discord" /></a>
-  <a href="https://github.com/sofianeelhor/PKForge/releases"><img src="https://img.shields.io/badge/Download-APK-2B4E95" alt="Download" /></a>
+  <a href="https://github.com/synndras/PKReForge/releases"><img src="https://img.shields.io/badge/Download-APK-2B4E95" alt="Download" /></a>
   <a href="https://github.com/sofianeelhor/PKForge/wiki"><img src="https://img.shields.io/badge/Wiki-Read%20the%20manual-2B4E95" alt="Wiki" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue" alt="License" /></a>
 </p>
@@ -25,6 +25,10 @@ Every screen, every emulator and every feature is explained with screenshots in 
 **[PKForge wiki](https://github.com/sofianeelhor/PKForge/wiki)**.
 
 Not affiliated with Nintendo, Game Freak, or The Pokémon Company.
+
+PKForge Nexus is the ReForge fork of PKForge, targeting the `0.0.1` pre-release.
+It preserves PKForge's upstream credits and GPL license. It is not affiliated with
+Valhall Native or Fulldex.
 
 > [!CAUTION]
 > pkforgeapp.com is **not** an official PKForge site and is not run by the maintainer. Do not download anything from it. Only use releases from this repository.
@@ -188,14 +192,14 @@ Link a storage unit and PKForge finds your saves automatically:
 - **Nintendo 3DS:** Azahar, Lime3DS, Citra MMJ
 - **Nintendo Switch:** Eden
 - **All in one:** PokeDaisy (Game Boy, Game Boy Advance and Nintendo DS)
+- **Native launchers:** Fulldex `.sav` files are scanned and validated by PKForge's save engine. Its upstream guide requires `.dsv`/`.duc` files to be converted first. Valhall Native folders are read-only; ZIP backup import and export are not available in this pre-release.
+- **Manual folders:** Any SAF folder the user selects is scanned for engine-validated save files.
 
 You can also open a single save file directly, like one exported from Afterplay.
 
 ## Installation
 
-Download the APK from [Releases](https://github.com/sofianeelhor/PKForge/releases) and
-allow installs from unknown sources. First run walks you through linking an emulator or
-opening a single save file.
+Download a PKForge Nexus APK from this fork's [Releases](https://github.com/synndras/PKReForge/releases) when one is published and allow installs from unknown sources. First run walks you through linking an emulator or opening a single save file. This fork's `0.0.1` pre-release is still under validation; do not use an upstream PKForge APK as a substitute.
 
 New to PKForge? Start with [Getting Started](https://github.com/sofianeelhor/PKForge/wiki/Getting-Started).
 If PKForge finds no saves, the folder picked is usually the wrong one: see
@@ -211,7 +215,7 @@ Join for updates, support, bug reports, feature requests, or just to chat about 
 
 ## Building
 
-.NET 10 SDK with the `maui-android` workload, Android SDK (API 36).
+On Windows, use Visual Studio 2026 with **Mobile development with .NET** and Android SDK (API 36), or install the .NET MAUI workload with `dotnet workload install maui`. On Linux, install `maui-android`.
 
 ```bash
 git submodule update --init --recursive
@@ -220,7 +224,7 @@ dotnet test tests/PKForge.Engine.Tests/PKForge.Engine.Tests.csproj
 dotnet build src/PKForge.App/PKForge.App.csproj -f net10.0-android
 ```
 
-Version tags build and publish the APK from CI.
+Version tags build and publish a signed, installable APK as a GitHub pre-release.
 
 ### Layout
 

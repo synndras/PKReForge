@@ -128,6 +128,9 @@ public sealed class SafeSaveWriter(
         if (!engine.Validate(candidate))
             throw new InvalidDataException("The candidate save failed engine validation; the original was not touched.");
 
+        if (!await access.CanWriteAsync(documentId, cancellationToken).ConfigureAwait(false))
+            throw new NotSupportedException("This save source is read-only. The original was not touched and no backup was created.");
+
         // Structural safety net. A whole-file restore (Unrestricted) is the recovery path
         // and must stay open; every other write is refused when the engine is not sure of
         // the layout (a ROM hack parsed as vanilla rewrites checksums and slots in a layout

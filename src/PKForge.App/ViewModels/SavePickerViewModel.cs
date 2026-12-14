@@ -90,7 +90,7 @@ public static class SaveDescriptions
 
     public static string Detail(DetectedSave save)
     {
-        var parts = new List<string> { EmulatorName(save.Emulator) };
+        var parts = new List<string> { EmulatorName(save.Emulator), AccessLabel(save.AccessMode) };
         if (!string.IsNullOrEmpty(save.FolderHint)) parts.Add(save.FolderHint!);
         if (save.LastModified is { } modified) parts.Add(Day(modified));
         return string.Join(" · ", parts);
@@ -101,9 +101,18 @@ public static class SaveDescriptions
     {
         var emulators = saves.Select(s => EmulatorName(s.Emulator)).Distinct().ToArray();
         var parts = new List<string> { emulators.Length <= 2 ? string.Join(", ", emulators) : $"{emulators.Length} emulators" };
+        var access = saves.Select(s => s.AccessMode).Distinct().ToArray();
+        parts.Add(access.Length == 1 ? AccessLabel(access[0]) : "Mixed access");
         if (saves.Max(s => s.LastModified) is { } latest) parts.Add(Day(latest));
         return string.Join(" · ", parts);
     }
+
+    private static string AccessLabel(SaveAccessMode mode) => mode switch
+    {
+        SaveAccessMode.ReadOnly => "Read-only",
+        SaveAccessMode.ImportExport => "Import / Export",
+        _ => "Read / Write",
+    };
 
     public static string EmulatorName(EmulatorKind kind) => kind switch
     {
@@ -115,6 +124,9 @@ public static class SaveDescriptions
         EmulatorKind.MyBoy => "My Boy!",
         EmulatorKind.MyOldBoy => "My OldBoy!",
         EmulatorKind.LinkedFile => "Linked file",
+        EmulatorKind.ValhallNative => "Valhall Native",
+        EmulatorKind.Fulldex => "Fulldex",
+        EmulatorKind.ManualFolder => "Manual folder",
         _ => kind.ToString(),
     };
 }
@@ -258,6 +270,15 @@ public partial class SavePickerViewModel : ObservableObject
     private Task AddPokeDaisyAsync() => AddRootAndScanAsync(EmulatorKind.PokeDaisy);
 
     [RelayCommand]
+    private Task AddValhallNativeAsync() => AddRootAndScanAsync(EmulatorKind.ValhallNative);
+
+    [RelayCommand]
+    private Task AddFulldexAsync() => AddRootAndScanAsync(EmulatorKind.Fulldex);
+
+    [RelayCommand]
+    private Task AddManualFolderAsync() => AddRootAndScanAsync(EmulatorKind.ManualFolder);
+
+    [RelayCommand]
     public async Task RescanAsync()
     {
         if (IsBusy && !ReleaseIfStuck()) return;
@@ -298,9 +319,10 @@ public partial class SavePickerViewModel : ObservableObject
                 Status = $"Scanning {SaveDescriptions.EmulatorName(root.Kind)} unit · {root.DisplayName}…";
                 try
                 {
-                    if (_detection is IIncrementalEmulatorDetectionService incremental)
+                    ISaveSourceProvider provider = new EmulatorSaveSourceProvider(_detection, root.Kind);
+                    if (provider is IIncrementalSaveSourceProvider incremental)
                     {
-                        await foreach (var update in incremental.ScanIncrementalAsync(root.TreeId, root.Kind))
+                        await foreach (var update in incremental.ScanIncrementalAsync(root.TreeId))
                         {
                             if (!update.IsComplete)
                             {
@@ -322,7 +344,7 @@ public partial class SavePickerViewModel : ObservableObject
                     }
                     else
                     {
-                        var result = await _detection.ScanAsync(root.TreeId, root.Kind);
+                        var result = await provider.ScanAsync(root.TreeId);
                         filesSeen += result.FilesSeen;
                         if (result.Diagnostics is { } diagnostics)
                             _scanDiagnostics.AddRange(diagnostics);
@@ -358,8 +380,11 @@ public partial class SavePickerViewModel : ObservableObject
             }
             PerfTrace.Log("scan.total", scanWatch);
             if (!_shelfReadyLogged) { _shelfReadyLogged = true; PerfTrace.SinceProcessStart("start.shelf-ready"); }
-            Status = (Saves.Count == 0
-                ? $"No games found. Scanned {filesSeen} file(s), {_rejectedCandidates.Count} looked like saves but did not parse."
+            var permissionDenied = _scanDiagnostics.Any(IsPermissionFailure);
+            Status = (permissionDenied
+                ? "Android could not access a linked folder. Regrant its folder permission in Settings › Games and folders; see Scan report for details."
+                : Saves.Count == 0
+                    ? $"No games found. Scanned {filesSeen} file(s), {_rejectedCandidates.Count} looked like saves but did not parse."
                 : $"{Saves.Count} save(s) on the shelf. Scanned {filesSeen} file(s).") + aside;
         }
         finally
@@ -367,6 +392,13 @@ public partial class SavePickerViewModel : ObservableObject
             IsBusy = false;
         }
     }
+
+    private static bool IsPermissionFailure(string diagnostic) =>
+        diagnostic.Contains("SecurityException", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("Permission Denial", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("permission denied", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("access denied", StringComparison.OrdinalIgnoreCase)
+        || diagnostic.Contains("grant revoked", StringComparison.OrdinalIgnoreCase);
 
     private void AddSave(DetectedSave save)
     {
@@ -592,6 +624,13 @@ public partial class SavePickerViewModel : ObservableObject
             return;
         }
         var rejected = _rejectedCandidates.Count(r => r.StartsWith($"{kind}:", StringComparison.Ordinal));
+        var permissionDenied = _scanDiagnostics.Any(IsPermissionFailure);
+        if (permissionDenied)
+        {
+            LinkReported?.Invoke($"Could not access {folder.DisplayName}",
+                "Android denied this folder permission. Pick the source folder again in Settings › Games and folders, then rescan.");
+            return;
+        }
         LinkReported?.Invoke($"No saves found in {folder.DisplayName}",
             (rejected > 0 ? $"{rejected} file(s) looked like saves but could not be read. " : "")
             + WhereToPoint(kind));
@@ -606,6 +645,9 @@ public partial class SavePickerViewModel : ObservableObject
             "Pick the folder that holds your .sav files: next to your ROMs by default, or the save folder set in melonDS's settings.",
         EmulatorKind.DraStic => "Pick DraStic's backup folder (its .dsv battery saves) or the DraStic data folder.",
         EmulatorKind.Eden => "Pick Eden's files root, the folder that contains its emulated storage.",
+        EmulatorKind.ValhallNative => "Select a Valhall Native save or exported backup folder through Android's folder picker. Android may block direct access to Valhall's private app storage; export the save or choose its configured save folder. Stop the game before editing.",
+        EmulatorKind.Fulldex => "Select Fulldex's configured Saves Folder, or the folder that contains its .sav files. Stop the game before editing.",
+        EmulatorKind.ManualFolder => "Select a folder containing Pokémon save files supported by PKForge. Files are checked by the save engine before they appear.",
         _ => "Pick the folder that holds your save files.",
     };
 

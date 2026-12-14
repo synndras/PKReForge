@@ -110,6 +110,8 @@ public interface IBackupService
 public interface ISaveFileAccess
 {
     ValueTask<ReadOnlyMemory<byte>> ReadAsync(string documentId, CancellationToken cancellationToken = default);
+    /// <summary>Preflight access mode before creating a backup or attempting a write.</summary>
+    ValueTask<bool> CanWriteAsync(string documentId, CancellationToken cancellationToken = default) => ValueTask.FromResult(true);
     ValueTask WriteAtomicallyAsync(string documentId, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default);
 }
 

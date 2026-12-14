@@ -11,6 +11,10 @@ public static class EmulatorSaveHeuristics
     /// <summary>Extensions emulators use for flat save files (empty = extensionless, e.g. Switch "main").</summary>
     private static readonly string[] CandidateExtensions =
         ["", ".sav", ".srm", ".bin", ".dat", ".gci", ".dsv", ".bak", ".main"];
+    // Fulldex documents raw .sav files. Its guide requires DraStic/DeSmuME .dsv and .duc
+    // exports to be converted before use, so do not surface those as native Fulldex saves.
+    private static readonly HashSet<string> FulldexExtensions = new([".sav"], StringComparer.OrdinalIgnoreCase);
+    private static readonly HashSet<string> ValhallRawSaveExtensions = new([".sav", ".srm", ".bin"], StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Pokémon Switch title IDs, for friendly labels on Eden hits. Display-only.</summary>
     private static readonly Dictionary<string, string> SwitchTitles = new(StringComparer.OrdinalIgnoreCase)
@@ -35,9 +39,18 @@ public static class EmulatorSaveHeuristics
 
     /// <summary>Dolphin links individual GCI saves, never whole multi-game memory cards.</summary>
     public static bool IsCandidateFileName(string fileName, EmulatorKind kind) =>
-        kind == EmulatorKind.Dolphin
-            ? fileName.EndsWith(".gci", StringComparison.OrdinalIgnoreCase)
-            : IsCandidateFileName(fileName);
+        kind switch
+        {
+            EmulatorKind.Dolphin => fileName.EndsWith(".gci", StringComparison.OrdinalIgnoreCase),
+            // Fulldex stores one .sav per game; keep the filter broad enough for common raw
+            // save extensions, then let the PKForge engine decide whether the bytes are valid.
+            EmulatorKind.Fulldex => FulldexExtensions.Contains(Path.GetExtension(fileName)),
+            // Valhall exports may include a single raw save file; its ZIP/directory backup
+            // container is not a save image and must be handled by a separate importer.
+            EmulatorKind.ValhallNative => Path.GetFileName(fileName).Equals("main", StringComparison.OrdinalIgnoreCase)
+                || ValhallRawSaveExtensions.Contains(Path.GetExtension(fileName)),
+            _ => IsCandidateFileName(fileName),
+        };
 
     public static bool IsDolphinMemoryCard(string fileName) =>
         Path.GetExtension(fileName).Equals(".raw", StringComparison.OrdinalIgnoreCase) ||
@@ -96,7 +109,8 @@ public static class EmulatorSaveHeuristics
 
     /// <summary>NAND/SD-structured saves are the corruption-prone write path and get extra confirmation.</summary>
     public static bool RequiresExtraCare(EmulatorKind kind) =>
-        kind is EmulatorKind.Azahar or EmulatorKind.CitraMmj or EmulatorKind.Eden;
+        kind is EmulatorKind.Azahar or EmulatorKind.CitraMmj or EmulatorKind.Eden or
+            EmulatorKind.ValhallNative or EmulatorKind.Fulldex;
 
     /// <summary>Newest-first, deduplicated by document id (Eden roots and pinned files can overlap).</summary>
     public static List<DetectedSave> Normalize(IEnumerable<DetectedSave> saves)

@@ -62,12 +62,17 @@ jobs:
         id: apk
         run: |
           apk=$(find src/PKForge.App/bin -name '*-Signed.apk' | head -1)
+          if [[ -z "$apk" || ! -s "$apk" ]]; then
+            echo "No non-empty signed APK was produced."
+            exit 1
+          fi
           echo "path=$apk" >> "$GITHUB_OUTPUT"
-          echo "name=PKForge-${GITHUB_REF_NAME}.apk" >> "$GITHUB_OUTPUT"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          echo "name=PKForgeNexus-${GITHUB_REF_NAME#v}-android.apk" >> "$GITHUB_OUTPUT"
       - name: Verify permanent release signature
         if: github.ref_type == 'tag'
         run: |
-          expected="E2:6F:3F:FF:8A:89:00:D8:5E:D8:EF:72:E1:CA:7F:50:33:D2:A5:57:98:0B:26:19:F1:1D:6D:E2:10:09:BF:D8"
+          expected="3D:99:CA:9E:DD:07:28:47:AD:40:3B:DC:A8:9A:54:D2:A6:4A:A6:77:26:2E:38:23:C7:CD:F1:E6:E0:E7:01:E7"
           actual=$(keytool -printcert -jarfile "${{ steps.apk.outputs.path }}" | tr -d '\r' | grep -m1 'SHA256:')
           echo "$actual"
           echo "$actual" | grep -Fq "$expected"
@@ -79,10 +84,12 @@ jobs:
           retention-days: 3
       - name: Stage release asset
         if: github.ref_type == 'tag'
-        run: cp "${{ steps.apk.outputs.path }}" "PKForge-${GITHUB_REF_NAME}.apk"
+        run: cp "${{ steps.apk.outputs.path }}" "${{ steps.apk.outputs.name }}"
       - name: Release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          files: PKForge-${{ github.ref_name }}.apk
-          generate_release_notes: true
+          name: PKForge Nexus ${{ steps.apk.outputs.version }}
+          files: ${{ steps.apk.outputs.name }}
+          body_path: docs/RELEASE_NOTES_0.0.1.md
+          prerelease: true

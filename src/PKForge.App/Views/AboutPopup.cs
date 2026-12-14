@@ -66,10 +66,11 @@ public static class AboutPopup
             Spacing = 10,
             Children =
             {
-                Kit.HeaderBar("About PKForge"),
-                new Label { Text = "PKForge", FontSize = 20, FontAttributes = FontAttributes.Bold, FontFamily = DsChrome.PixelFont, TextColor = UiTokens.Ink0, HorizontalTextAlignment = TextAlignment.Center },
+                Kit.HeaderBar("About PKForge Nexus"),
+                new Label { Text = "PKForge Nexus", FontSize = 20, FontAttributes = FontAttributes.Bold, FontFamily = DsChrome.PixelFont, TextColor = UiTokens.Ink0, HorizontalTextAlignment = TextAlignment.Center },
                 Small("Pokémon save manager and bank"),
                 Row("Version", diagnostic ? $"v{version} · diagnostic" : $"v{version}"),
+                Small("Initial public development pre-release · experimental"),
                 Row("Developed by", "@22sh"),
                 Row("Design by", "@spritedmistery"),
                 Small("Engine PKHeX · chrome PKSM (GPL-3)"),

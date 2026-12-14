@@ -5,7 +5,7 @@ using PKForge.Domain;
 namespace PKForge.App;
 
 /// <summary>Reads and writes save documents exclusively through Android's Storage Access Framework.</summary>
-public sealed class AndroidSafFileAccess : ISaveFileAccess
+public sealed class AndroidSafFileAccess(IWatchedRootStore roots) : ISaveFileAccess
 {
     private static ContentResolver Resolver => Platform.AppContext.ContentResolver
         ?? throw new InvalidOperationException("Android ContentResolver is unavailable.");
@@ -20,8 +20,12 @@ public sealed class AndroidSafFileAccess : ISaveFileAccess
         return buffer.ToArray();
     }
 
+    public ValueTask<bool> CanWriteAsync(string documentId, CancellationToken cancellationToken = default) =>
+        ValueTask.FromResult(!IsReadOnlySource(documentId));
+
     public ValueTask WriteAtomicallyAsync(string documentId, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken = default)
     {
+        EnsureWritableSource(documentId);
         var uri = Parse(documentId);
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -35,6 +39,27 @@ public sealed class AndroidSafFileAccess : ISaveFileAccess
         output.Flush();
         output.Close();
         return ValueTask.CompletedTask;
+    }
+
+    private void EnsureWritableSource(string documentId)
+    {
+        // Valhall Native exposes selected folders and exported backups, not a supported safe-write
+        // API. A document reached through its linked SAF tree must never be truncated in place.
+        if (IsReadOnlySource(documentId))
+            throw new NotSupportedException(
+                "Valhall Native saves are read-only in this release. Use Valhall's documented import workflow after exporting a save; PKForge did not modify the source.");
+    }
+
+    private bool IsReadOnlySource(string documentId)
+    {
+        foreach (var root in roots.GetRoots())
+        {
+            if (root.Kind != EmulatorKind.ValhallNative) continue;
+            var prefix = root.TreeId.TrimEnd('/') + "/";
+            if (documentId.StartsWith(prefix, StringComparison.Ordinal))
+                return true;
+        }
+        return false;
     }
 
     public static void PersistPermission(Android.Net.Uri uri, Intent intent)

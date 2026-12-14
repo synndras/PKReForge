@@ -7,8 +7,8 @@ using PKForge.Domain;
 namespace PKForge.App.Views;
 
 /// <summary>
-/// The console home: a horizontal shelf of game cartridges, a first-run wizard when
-/// nothing is linked, and a bottom hint bar. Landscape composition for the AYN Thor.
+/// The console home: a horizontal shelf of game cartridges, adaptive destination cards,
+/// a first-run wizard when nothing is linked, and a bottom hint bar.
 /// </summary>
 public sealed partial class HomePage : ContentPage, IPadHandler
 {
@@ -116,6 +116,26 @@ public sealed partial class HomePage : ContentPage, IPadHandler
             Children = { shelfArea, cards },
         };
         Grid.SetRow(cards, 1);
+        ResponsiveLayoutMode? layoutMode = null;
+        void ApplyHomeLayout()
+        {
+            var next = ResponsiveLayout.Classify(body.Width, body.Height);
+            if (next == layoutMode) return;
+            layoutMode = next;
+            var columns = ResponsiveLayout.HomeNavigationColumns(next);
+            cards.ColumnDefinitions.Clear();
+            cards.RowDefinitions.Clear();
+            for (var column = 0; column < columns; column++) cards.ColumnDefinitions.Add(new(GridLength.Star));
+            var rows = (int)Math.Ceiling(_cards.Length / (double)columns);
+            for (var row = 0; row < rows; row++) cards.RowDefinitions.Add(new(GridLength.Star));
+            for (var index = 0; index < _cards.Length; index++)
+            {
+                Grid.SetColumn(_cards[index], index % columns);
+                Grid.SetRow(_cards[index], index / columns);
+            }
+            cards.RowSpacing = columns == 2 ? 8 : 0;
+        }
+        body.SizeChanged += (_, _) => ApplyHomeLayout();
         var bodyHost = new Grid { Children = { DsChrome.GridBackground(scene: true), body } };
 
         var footer = DsChrome.Footer(
@@ -143,6 +163,7 @@ public sealed partial class HomePage : ContentPage, IPadHandler
         _hostGrid = new Grid { Children = { root } };
         _hostGrid.Add(_toast);
         Content = _hostGrid;
+        ApplyHomeLayout();
     }
 
     // Home's own messages ("HaX mode is ON.", "Archive saved…") pass by as a notice, like on the other pages.
@@ -605,9 +626,26 @@ public sealed partial class HomePage : ContentPage, IPadHandler
                 new PadOption("GameCube", IconPath: "platform-gc"),
                 new PadOption("Nintendo 3DS", IconPath: "azahar"),
                 new PadOption("Nintendo Switch", IconPath: "eden"),
+                new PadOption("Fulldex", IconPath: "storage"),
+                new PadOption("Manual folder", IconPath: "folder"),
                 new PadOption("Single save file", IconPath: "file"));
             if (platform is null) return;
             if (platform == "Single save file") { await LinkFileAsync(); return; }
+            if (platform == "Fulldex" || platform == "Manual folder")
+            {
+                var kind = platform == "Fulldex" ? EmulatorKind.Fulldex : EmulatorKind.ManualFolder;
+                var advice = platform == "Fulldex"
+                    ? "Select Fulldex's configured Saves Folder or a folder containing its .sav files. Stop the game and close Fulldex before editing. If Android blocks its private app folder, set a shared Saves Folder in Fulldex first."
+                    : "Select a folder containing supported Pokémon save files. PKForge validates file bytes before adding a save. Stop the source game before editing.";
+                if (await PadMenu.ShowAsync(_hostGrid, platform, advice,
+                    new PadOption("Choose folder", IconPath: "folder"), new PadOption("Back", IconPath: "back")) == "Choose folder")
+                {
+                    if (kind == EmulatorKind.Fulldex) await _viewModel.AddFulldexCommand.ExecuteAsync(null);
+                    else await _viewModel.AddManualFolderCommand.ExecuteAsync(null);
+                    return;
+                }
+                continue;
+            }
             var options = platform switch
             {
                 "Game Boy / Game Boy Color" => new[]
@@ -642,7 +680,11 @@ public sealed partial class HomePage : ContentPage, IPadHandler
                     new PadOption("Azahar / Lime3DS", IconPath: "azahar"),
                     new PadOption("Citra MMJ", IconPath: "azahar"),
                 },
-                _ => new[] { new PadOption("Eden", IconPath: "eden") },
+                _ => new[]
+                {
+                    new PadOption("Eden", IconPath: "eden"),
+                    new PadOption("Valhall Native", IconPath: "eden"),
+                },
             };
             var choice = await PadMenu.ShowAsync(_hostGrid, platform, null, options);
             if (choice is null) continue;
@@ -658,6 +700,7 @@ public sealed partial class HomePage : ContentPage, IPadHandler
                 "Azahar / Lime3DS" => "Save in game and close the emulator. Select the user folder you chose in its setup (the one containing sdmc); sdmc, Nintendo 3DS or a folder above the user folder also work. Restart the game normally after editing.",
                 "Citra MMJ" => "Save in game and close Citra MMJ. In the file picker open the Citra MMJ entry (or Android/data/org.citra.emu/files) and select citra-emu, or /citra-emu on older Android. Restart the game normally after editing.",
                 "Eden" => "Save in game and close the emulator. Select its files root containing the emulated storage. Restart the game normally after editing.",
+                "Valhall Native" => "Save in game and stop it before editing. Choose Valhall Native's exported save/backup folder or a user-selected save folder. Android normally blocks other apps from browsing Valhall's private Android/data directory; use Valhall's export workflow or configure a shared folder. PKForge currently treats this source as read-only until a verified import path is available.",
                 "melonDS" => "Save in game and close melonDS. Select the folder containing your .sav battery saves: next to your ROMs by default, or the save folder set in melonDS's settings. Save states are not supported. Restart the game normally after editing.",
                 _ => "Save in game and close the emulator. Select its saves folder (or the folder containing your battery saves). Save states are not supported. Restart the game normally after editing.",
             };
@@ -682,6 +725,7 @@ public sealed partial class HomePage : ContentPage, IPadHandler
                 case "My Boy!": await _viewModel.AddMyBoyCommand.ExecuteAsync(null); break;
                 case "My OldBoy!": await _viewModel.AddMyOldBoyCommand.ExecuteAsync(null); break;
                 case "PokeDaisy": await _viewModel.AddPokeDaisyCommand.ExecuteAsync(null); break;
+                case "Valhall Native": await _viewModel.AddValhallNativeCommand.ExecuteAsync(null); break;
             }
             return;
         }
@@ -1104,6 +1148,9 @@ public sealed partial class HomePage : ContentPage, IPadHandler
         EmulatorKind.LinkedFile => "file",
         EmulatorKind.MyBoy => "platform-gba",
         EmulatorKind.MyOldBoy => "platform-gb",
+        EmulatorKind.ValhallNative => "eden",
+        EmulatorKind.Fulldex => "storage",
+        EmulatorKind.ManualFolder => "folder",
         _ => "storage",
     };
 

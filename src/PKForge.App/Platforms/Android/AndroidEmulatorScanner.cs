@@ -92,7 +92,8 @@ public sealed class AndroidEmulatorScanner(ISaveEngine engine) : IIncrementalEmu
             {
                 EmulatorKind.RetroArch or EmulatorKind.MelonDS or EmulatorKind.Linkboy or
                 EmulatorKind.DraStic or EmulatorKind.PizzaBoyGba or EmulatorKind.PizzaBoyGbc or EmulatorKind.Dolphin or
-                EmulatorKind.MyBoy or EmulatorKind.MyOldBoy or EmulatorKind.PokeDaisy =>
+                EmulatorKind.MyBoy or EmulatorKind.MyOldBoy or EmulatorKind.PokeDaisy or
+                EmulatorKind.Fulldex or EmulatorKind.ValhallNative or EmulatorKind.ManualFolder =>
                     ScanFlatFolder(treeUri, rootDocId, kind, cancellationToken, state, onSave),
                 EmulatorKind.Eden => ScanEden(treeUri, rootDocId, cancellationToken, state, onSave),
                 EmulatorKind.Azahar or EmulatorKind.CitraMmj => ScanThreeDs(treeUri, rootDocId, kind, cancellationToken, state, onSave),
@@ -231,6 +232,8 @@ public sealed class AndroidEmulatorScanner(ISaveEngine engine) : IIncrementalEmu
             EmulatorKind.Dolphin => ["GC"],
             EmulatorKind.DraStic => ["backup"],
             EmulatorKind.PizzaBoyGba or EmulatorKind.PizzaBoyGbc or EmulatorKind.MyBoy or EmulatorKind.MyOldBoy => ["save", "saves"],
+            EmulatorKind.Fulldex => ["saves"],
+            EmulatorKind.ValhallNative => ["saves", "save-backups"],
             _ => ["saves"],
         };
         var savesDirs = rootChildren.Where(x => x.IsDirectory && preferredFolders.Contains(x.Name, StringComparer.OrdinalIgnoreCase)).ToArray();
@@ -417,7 +420,8 @@ public sealed class AndroidEmulatorScanner(ISaveEngine engine) : IIncrementalEmu
                 Language: description.Language,
                 IsCopy: isCopy,
                 TrainerId: description.TrainerId,
-                Dex: description.Dex);
+                Dex: description.Dex,
+                AccessMode: SaveSourceCatalog.Get(kind).AccessMode);
             ScanCache.Store(cacheKey, modifiedTicks, detected);
             return detected;
         }

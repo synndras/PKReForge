@@ -14,8 +14,8 @@ namespace PKForge.App.Views;
 
 /// <summary>
 /// The storage screen, composed like a console UI: thin status strip on top,
-/// square box grid left, info/editor panel right, button-hint bar at the bottom.
-/// Landscape-only - this app is designed for the AYN Thor, not a phone.
+/// square box grid, a navigable info/editor panel, and a button-hint bar at the bottom.
+/// The inspector moves below the box grid on portrait windows and opens on demand.
 /// </summary>
 public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPadReleaseHandler
 {
@@ -48,6 +48,8 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
     private long _partyPulseStart = Environment.TickCount64;
     private IDispatcherTimer? _partyPulseTimer;
     private bool _editorFocusMode;
+    private bool _portraitLayout;
+    private bool _inspectorOpen;
     private int _editorFocusIndex;
     /// <summary>A is down in multi-select: d-pad moves stretch the area gesture.</summary>
     private bool _selectHeld;
@@ -125,6 +127,7 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
             Children = { screen, _sidePanel },
         };
         Grid.SetColumn(_sidePanel, 1);
+        _storageContent.SizeChanged += (_, _) => ApplyResponsiveLayout(screen);
         var bodyHost = new Grid { Children = { DsChrome.GridBackground(scene: true), _storageContent } };
 
         var title = string.IsNullOrEmpty(_viewModel.ConnectedName) ? "Storage" : _viewModel.ConnectedName;
@@ -143,6 +146,7 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
         _hostGrid = new Grid { Children = { root } };
         _hostGrid.Add(_toast);
         Content = _hostGrid;
+        ApplyResponsiveLayout(screen);
 
         ViewModelChanged += (_, args) =>
         {
@@ -247,9 +251,54 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
         ("A", _viewModel.CarrySource is null ? "Grab" : "Place", null),
         ("-", "Multi-select", EnterSelectMode),
         ("LR", "Box", () => OnPadButton(PadButton.R)),
-        ("X", "Tools", () => ShowToolsAsync().Observe("box", ReportScreenError)), ("Y", "Save data", () => ShowSaveDataAsync().Observe("box", ReportScreenError)),
+        ("X", "Tools", () => ShowToolsAsync().Observe("box", ReportScreenError)),
+        ("Y", _portraitLayout ? _inspectorOpen ? "Box" : "Edit" : "Save data",
+            () => { if (_portraitLayout) ToggleInspector(); else ShowSaveDataAsync().Observe("box", ReportScreenError); }),
         ("+", "Menu", () => OpenCursorMenu()),
         ("B", _viewModel.CarrySource is null ? "Back" : "Cancel", () => OnPadButton(PadButton.B)));
+
+    private void ApplyResponsiveLayout(View screen)
+    {
+        if (_storageContent.Width <= 0 || _storageContent.Height <= 0) return;
+        var portrait = ResponsiveLayout.UsesStackedInspector(ResponsiveLayout.Classify(_storageContent.Width, _storageContent.Height));
+        if (_portraitLayout == portrait && _storageContent.RowDefinitions.Count + _storageContent.ColumnDefinitions.Count > 0) return;
+        _portraitLayout = portrait;
+        _storageContent.ColumnDefinitions.Clear();
+        _storageContent.RowDefinitions.Clear();
+        if (portrait)
+        {
+            _inspectorOpen = false;
+            _storageContent.ColumnDefinitions.Add(new(GridLength.Star));
+            _storageContent.RowDefinitions.Add(new(GridLength.Star));
+            _storageContent.RowDefinitions.Add(new(GridLength.Star));
+            _storageContent.Padding = new Thickness(10, 12);
+            Grid.SetColumn(screen, 0);
+            Grid.SetRow(screen, 0);
+            Grid.SetColumn(_sidePanel, 0);
+            Grid.SetRow(_sidePanel, 1);
+            _sidePanel.IsVisible = false;
+        }
+        else
+        {
+            _storageContent.ColumnDefinitions.Add(new(new GridLength(1072, GridUnitType.Star)));
+            _storageContent.ColumnDefinitions.Add(new(PanelWidth));
+            _storageContent.RowDefinitions.Add(new(GridLength.Star));
+            _storageContent.Padding = new Thickness(Design(48), Design(32), Design(28), Design(34));
+            Grid.SetColumn(screen, 0);
+            Grid.SetRow(screen, 0);
+            Grid.SetColumn(_sidePanel, 1);
+            Grid.SetRow(_sidePanel, 0);
+            _sidePanel.IsVisible = true;
+        }
+        if (_footerHost is not null && !_viewModel.SelectMode && !_editorFocusMode) SetStorageFooter();
+    }
+
+    private void ToggleInspector()
+    {
+        _inspectorOpen = !_inspectorOpen;
+        _sidePanel.IsVisible = _inspectorOpen;
+        if (!_viewModel.SelectMode && !_editorFocusMode) SetStorageFooter();
+    }
 
     private void SetGroupFooter() => _footerHost.Content = DsChrome.Footer(
         ("A", $"Place ({_viewModel.MarkedCount})", () => _ = DropGroupAsync()),

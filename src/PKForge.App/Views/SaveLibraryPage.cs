@@ -37,6 +37,9 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
     private readonly Grid _hostGrid;
     private int _index = -1;
     private bool _padSelecting;
+    private bool _portraitMode;
+    private Button? _listBackButton;
+    private View? _fichePanel;
 
     // The fiche on the right: the save under the cursor, read from its file.
     private readonly ISpriteService _sprites;
@@ -149,7 +152,15 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
             },
         };
         // The buttons stay in sight under the fiche, however long it reads.
-        var ficheButtons = new HorizontalStackLayout { Spacing = 8, Children = { open, snapshot, more } };
+        _listBackButton = Kit.Capsule("List", UiTokens.Ink1);
+        _listBackButton.Clicked += (_, _) =>
+        {
+            _list.SelectedItem = null;
+            ShowFiche(null);
+        };
+        Kit.NoNativeFocus(_listBackButton);
+        _listBackButton.IsVisible = false;
+        var ficheButtons = new HorizontalStackLayout { Spacing = 8, Children = { _listBackButton, open, snapshot, more } };
         var ficheBody = new Grid
         {
             RowSpacing = 10,
@@ -162,6 +173,7 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
         _ficheEmpty.VerticalOptions = LayoutOptions.Center;
         _ficheEmpty.HorizontalTextAlignment = TextAlignment.Center;
         var fichePanel = Kit.Well(new Grid { Children = { _ficheEmpty, ficheBody } }, padding: 14);
+        _fichePanel = fichePanel;
 
         var shelves = new Grid
         {
@@ -179,13 +191,33 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
             Children = { chipScroll, readout },
         };
         Grid.SetColumn(readout, 1);
+        var search = new SearchBar
+        {
+            Placeholder = "Search saves, games, trainers, or files",
+            FontSize = UiTokens.TextBody,
+            BackgroundColor = UiTokens.ShellPress,
+            TextColor = UiTokens.Ink0,
+            PlaceholderColor = UiTokens.InkSoft,
+        };
+        search.TextChanged += (_, args) => _viewModel.SearchText = args.NewTextValue ?? string.Empty;
+        var advancedFilters = Kit.Capsule("Filters", UiTokens.Ink1);
+        advancedFilters.Clicked += async (_, _) => await ShowAdvancedFiltersAsync();
+        Kit.NoNativeFocus(advancedFilters);
+        var searchRow = new Grid
+        {
+            ColumnSpacing = 8,
+            ColumnDefinitions = [new(GridLength.Star), new(GridLength.Auto)],
+            Children = { search, advancedFilters },
+        };
+        Grid.SetColumn(advancedFilters, 1);
         var terminal = new Grid
         {
-            RowSpacing = 10,
-            RowDefinitions = [new(GridLength.Auto), new(GridLength.Star)],
-            Children = { filters, shelves },
+            RowSpacing = 8,
+            RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star)],
+            Children = { filters, searchRow, shelves },
         };
-        Grid.SetRow(shelves, 1);
+        Grid.SetRow(searchRow, 1);
+        Grid.SetRow(shelves, 2);
 
         var footer = DsChrome.Footer(
             ("A", "Actions", () => OnPadButton(PadButton.A)),
@@ -206,9 +238,45 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
         };
         Grid.SetRow(panel, 1);
         Grid.SetRow(footer, 2);
+        ResponsiveLayoutMode? layoutMode = null;
+        void ApplyLibraryLayout()
+        {
+            var next = ResponsiveLayout.Classify(root.Width, root.Height);
+            if (next == layoutMode) return;
+            layoutMode = next;
+            _portraitMode = ResponsiveLayout.UsesStackedInspector(next);
+            shelves.ColumnDefinitions.Clear();
+            shelves.RowDefinitions.Clear();
+            if (_portraitMode)
+            {
+                shelves.ColumnDefinitions.Add(new(GridLength.Star));
+                shelves.RowDefinitions.Add(new(GridLength.Star));
+                Grid.SetColumn(_list, 0);
+                Grid.SetRow(_list, 0);
+                Grid.SetColumn(fichePanel, 0);
+                Grid.SetRow(fichePanel, 0);
+                _list.IsVisible = _shown is null;
+                fichePanel.IsVisible = _shown is not null;
+            }
+            else
+            {
+                shelves.RowDefinitions.Add(new(GridLength.Star));
+                shelves.ColumnDefinitions.Add(new(new GridLength(3, GridUnitType.Star)));
+                shelves.ColumnDefinitions.Add(new(new GridLength(2, GridUnitType.Star)));
+                Grid.SetColumn(_list, 0);
+                Grid.SetRow(_list, 0);
+                Grid.SetColumn(fichePanel, 1);
+                Grid.SetRow(fichePanel, 0);
+                _list.IsVisible = true;
+                fichePanel.IsVisible = true;
+            }
+            _listBackButton!.IsVisible = _portraitMode && _shown is not null;
+        }
+        root.SizeChanged += (_, _) => ApplyLibraryLayout();
         _hostGrid = new Grid { Children = { DsChrome.GridBackground(), root } };
         _hostGrid.Add(_toast);
         Content = _hostGrid;
+        ApplyLibraryLayout();
     }
 
     protected override void OnAppearing()
@@ -266,6 +334,42 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
         _index = -1;
         _list.SelectedItem = null;
         _viewModel.SelectChip(index);
+    }
+
+    private async Task ShowAdvancedFiltersAsync()
+    {
+        PadOption[] options =
+        [
+            new("Game: All", IconPath: _viewModel.GameFilter is null ? "check" : null),
+            .. _viewModel.AvailableGames.Select(game => new PadOption($"Game: {game}", Detail: "Filter by game")),
+            new("Generation: All", IconPath: _viewModel.GenerationFilter is null ? "check" : null),
+            .. Enumerable.Range(1, 9).Select(generation => new PadOption($"Generation: {generation}")),
+            new("Source: All", IconPath: _viewModel.SourceFilter is null ? "check" : null),
+            .. SaveSourceCatalog.Definitions.Select(source => new PadOption($"Source: {source.DisplayName}")),
+            new("Access: Any", IconPath: _viewModel.AccessFilter is null ? "check" : null),
+            new("Access: Editable"),
+            new("Access: Read-only"),
+            new("Most recent first", IconPath: _viewModel.RecentFirst ? "check" : null),
+            new("Clear advanced filters", IconPath: "refresh"),
+            new("Done"),
+        ];
+        while (true)
+        {
+            var choice = await PadMenu.ShowAsync(_hostGrid, "Filter saves", "Choose values to combine filters. Select Done when finished.", options);
+            if (choice is null or "Done") return;
+            if (choice == "Clear advanced filters") { _viewModel.ClearAdvancedFilters(); continue; }
+            if (choice == "Most recent first") { _viewModel.RecentFirst = !_viewModel.RecentFirst; continue; }
+            if (choice == "Game: All") _viewModel.GameFilter = null;
+            else if (choice.StartsWith("Game: ", StringComparison.Ordinal)) _viewModel.GameFilter = choice[6..];
+            else if (choice == "Generation: All") _viewModel.GenerationFilter = null;
+            else if (choice.StartsWith("Generation: ", StringComparison.Ordinal) && int.TryParse(choice[12..], out var generation)) _viewModel.GenerationFilter = generation;
+            else if (choice == "Source: All") _viewModel.SourceFilter = null;
+            else if (choice.StartsWith("Source: ", StringComparison.Ordinal)
+                && SaveSourceCatalog.Definitions.FirstOrDefault(source => source.DisplayName == choice[8..]) is { } source) _viewModel.SourceFilter = source.Id;
+            else if (choice == "Access: Any") _viewModel.AccessFilter = null;
+            else if (choice == "Access: Editable") _viewModel.AccessFilter = SaveAccessMode.ReadWrite;
+            else if (choice == "Access: Read-only") _viewModel.AccessFilter = SaveAccessMode.ReadOnly;
+        }
     }
 
     private static View BuildCard()
@@ -353,6 +457,12 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
     {
         var turn = ++_ficheTurn;
         _shown = row;
+        if (_portraitMode)
+        {
+            _list.IsVisible = row is null;
+            _listBackButton!.IsVisible = row is not null;
+            _fichePanel!.IsVisible = row is not null;
+        }
         _fiche.IsVisible = row is not null;
         _ficheEmpty.IsVisible = row is null;
         if (row is null) return;
@@ -697,7 +807,7 @@ public sealed class SaveLibraryPage : ContentPage, IPadHandler
         var lines = new List<string>();
         if (insight is not null) lines.AddRange(SaveInsights.Lines(insight, _viewModel.SpeciesName));
         else if (save.TrainerName is { Length: > 0 } trainer) lines.Add($"Trainer {trainer}" + (save.PlayTime is { Length: > 0 } time ? $" · {time} played" : ""));
-        lines.Add($"{SaveDescriptions.EmulatorName(save.Emulator)} · Generation {save.Generation}" + (save.Language is { Length: > 0 } language ? $" · {language}" : ""));
+        lines.Add($"{SaveDescriptions.EmulatorName(save.Emulator)} · Generation {save.Generation} · {(save.AccessMode == SaveAccessMode.ReadOnly ? "Read-only" : "Read / Write")}" + (save.Language is { Length: > 0 } language ? $" · {language}" : ""));
         lines.Add($"{save.FolderHint ?? "A single file you opened"} · {save.FileName}");
         if (save.LastModified is { } modified) lines.Add($"Last changed {RestorePoints.When(modified, DateTimeOffset.Now)}");
         lines.Add(row.Entry.OnShelf ? "On the Home shelf." : save.IsCopy ? "A backup copy, set aside from Home." : "Hidden from Home.");

@@ -47,5 +47,9 @@ tools/**/obj/
 /PKSafe/
 src/PKForge.App/Resources/Raw/sgdb.key
 /docs/*.md
+!/docs/REFORGE_IMPLEMENTATION.md
+!/docs/INSTALLATION.md
+!/docs/RELEASE_NOTES_0.0.1.md
 dist-diagnostic/
 dist/
+/work/

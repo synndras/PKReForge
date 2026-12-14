@@ -52,6 +52,19 @@ public partial class SaveLibraryViewModel(
     public SavePickerViewModel Picker => picker;
 
     [ObservableProperty] private string _status = string.Empty;
+    [ObservableProperty] private string _searchText = string.Empty;
+    [ObservableProperty] private int? _generationFilter;
+    [ObservableProperty] private EmulatorKind? _sourceFilter;
+    [ObservableProperty] private SaveAccessMode? _accessFilter;
+    [ObservableProperty] private string? _gameFilter;
+    [ObservableProperty] private bool _recentFirst;
+
+    partial void OnSearchTextChanged(string value) => ApplyFilter();
+    partial void OnGenerationFilterChanged(int? value) => ApplyFilter();
+    partial void OnSourceFilterChanged(EmulatorKind? value) => ApplyFilter();
+    partial void OnAccessFilterChanged(SaveAccessMode? value) => ApplyFilter();
+    partial void OnGameFilterChanged(string? value) => ApplyFilter();
+    partial void OnRecentFirstChanged(bool value) => ApplyFilter();
 
     /// <summary>Raised when the chips or the active one changed.</summary>
     public event Action? ChipsChanged;
@@ -98,10 +111,25 @@ public partial class SaveLibraryViewModel(
 
     private void ApplyFilter()
     {
+        if (Chips.Count == 0) return;
         var filter = Chips[ChipIndex].Filter;
         Rows.Clear();
         // One row per playthrough: its copies are reached as its versions.
-        var shown = _all.Where(row => SaveLibrary.Apply([row.Entry], filter).Any()).ToList();
+        var query = SearchText.Trim();
+        var shown = _all.Where(row =>
+        {
+            var save = row.Entry.Save;
+            if (!SaveLibrary.Apply([row.Entry], filter).Any()) return false;
+            if (GenerationFilter is { } generation && save.Generation != generation) return false;
+            if (SourceFilter is { } source && save.Emulator != source) return false;
+            if (AccessFilter is { } access && save.AccessMode != access) return false;
+            if (GameFilter is { } game && !string.Equals(save.Identity?.GameLabel ?? row.Title, game, StringComparison.OrdinalIgnoreCase)) return false;
+            if (query.Length > 0 && !string.Join(" ", row.Title, save.FileName, row.Who, row.Where,
+                    SaveDescriptions.EmulatorName(save.Emulator), save.Identity?.GameLabel)
+                .Contains(query, StringComparison.OrdinalIgnoreCase)) return false;
+            return true;
+        }).ToList();
+        if (RecentFirst) shown = shown.OrderByDescending(row => row.Entry.Save.LastModified ?? DateTimeOffset.MinValue).ToList();
         var byEntry = shown.ToDictionary(row => (object)row.Entry, row => row, ReferenceEqualityComparer.Instance);
         foreach (var group in SaveLibrary.Group(shown.Select(row => row.Entry)))
             Rows.Add(byEntry[group.Lead] with { Versions = [.. group.Versions.Select(version => byEntry[version])] });
@@ -114,6 +142,19 @@ public partial class SaveLibraryViewModel(
         ChipIndex = ((index % Chips.Count) + Chips.Count) % Chips.Count;
         ApplyFilter();
         Status = Summary();
+    }
+
+    public IReadOnlyList<string> AvailableGames => _all.Select(row => row.Entry.Save.Identity?.GameLabel ?? row.Title)
+        .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(name => name, StringComparer.OrdinalIgnoreCase).ToArray();
+
+    public void ClearAdvancedFilters()
+    {
+        SearchText = string.Empty;
+        GenerationFilter = null;
+        SourceFilter = null;
+        AccessFilter = null;
+        GameFilter = null;
+        RecentFirst = false;
     }
 
     /// <summary>

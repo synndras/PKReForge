@@ -14,6 +14,9 @@ public sealed class EmulatorSaveHeuristicsTests
         Assert.Equal(11, (int)EmulatorKind.MyBoy);
         Assert.Equal(12, (int)EmulatorKind.MyOldBoy);
         Assert.Equal(13, (int)EmulatorKind.PokeDaisy);
+        Assert.Equal(14, (int)EmulatorKind.ValhallNative);
+        Assert.Equal(15, (int)EmulatorKind.Fulldex);
+        Assert.Equal(16, (int)EmulatorKind.ManualFolder);
     }
 
     [Theory]
@@ -52,6 +55,22 @@ public sealed class EmulatorSaveHeuristicsTests
         Assert.Equal(expected, EmulatorSaveHeuristics.IsDolphinMemoryCard(name));
 
     [Theory]
+    [InlineData("black2.sav", EmulatorKind.Fulldex, true)]
+    [InlineData("soulsilver.sav", EmulatorKind.Fulldex, true)]
+    [InlineData("platinum.sav", EmulatorKind.Fulldex, true)]
+    [InlineData("black2-es.sav", EmulatorKind.Fulldex, true)]
+    [InlineData("save.srm", EmulatorKind.Fulldex, false)]
+    [InlineData("platinum.dsv", EmulatorKind.Fulldex, false)]
+    [InlineData("backup.bin", EmulatorKind.Fulldex, false)]
+    [InlineData("readme.txt", EmulatorKind.Fulldex, false)]
+    [InlineData("main", EmulatorKind.ValhallNative, true)]
+    [InlineData("switch.sav", EmulatorKind.ValhallNative, true)]
+    [InlineData("backup.zip", EmulatorKind.ValhallNative, false)]
+    [InlineData("random.txt", EmulatorKind.ValhallNative, false)]
+    public void NativeLauncherCandidatesArePreFilteredButStillEngineValidated(string name, EmulatorKind kind, bool expected) =>
+        Assert.Equal(expected, EmulatorSaveHeuristics.IsCandidateFileName(name, kind));
+
+    [Theory]
     [InlineData(EmulatorKind.DraStic, "Pokemon Platinum.dsv", true)]
     [InlineData(EmulatorKind.DraStic, "Pokemon Platinum.dss", false)]
     [InlineData(EmulatorKind.PizzaBoyGba, "Pokemon Ruby.sav", true)]
@@ -84,6 +103,8 @@ public sealed class EmulatorSaveHeuristicsTests
     {
         Assert.True(EmulatorSaveHeuristics.RequiresExtraCare(EmulatorKind.Eden));
         Assert.True(EmulatorSaveHeuristics.RequiresExtraCare(EmulatorKind.Azahar));
+        Assert.True(EmulatorSaveHeuristics.RequiresExtraCare(EmulatorKind.ValhallNative));
+        Assert.True(EmulatorSaveHeuristics.RequiresExtraCare(EmulatorKind.Fulldex));
         Assert.False(EmulatorSaveHeuristics.RequiresExtraCare(EmulatorKind.RetroArch));
         Assert.False(EmulatorSaveHeuristics.RequiresExtraCare(EmulatorKind.MelonDS));
     }

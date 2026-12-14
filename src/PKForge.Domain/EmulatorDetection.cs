@@ -26,6 +26,71 @@ public enum EmulatorKind
     MyOldBoy = 12,
     /// <summary>PokeDaisy (mGBA and melonDS front end): standard .sav/.srm saves in the folder chosen at its setup.</summary>
     PokeDaisy = 13,
+    /// <summary>Valhall Native saves linked through a user-granted SAF folder; never direct app-private access.</summary>
+    ValhallNative = 14,
+    /// <summary>Fulldex saves linked through a user-granted SAF folder.</summary>
+    Fulldex = 15,
+    /// <summary>A user-selected folder with compatible save files, independent of a launcher.</summary>
+    ManualFolder = 16,
+}
+
+public enum SaveSourceType { Emulator, NativeLauncher, ManualFolder, IndividualFile }
+public enum SaveAccessMode { ReadWrite = 0, ReadOnly = 1, ImportExport = 2 }
+
+/// <summary>Platform-neutral identity and declared capabilities for one connected save source.</summary>
+public sealed record SaveSourceDefinition(
+    EmulatorKind Id,
+    string DisplayName,
+    SaveSourceType Type,
+    SaveAccessMode AccessMode,
+    bool SupportsBackup,
+    bool SupportsImport,
+    bool SupportsExport,
+    string IconKey);
+
+/// <summary>
+/// A provider exposes discovery independently from Android storage APIs. Folder grants and byte access
+/// remain behind <see cref="IFolderPicker"/> and <see cref="ISaveFileAccess"/>.
+/// </summary>
+public interface ISaveSourceProvider
+{
+    SaveSourceDefinition Definition { get; }
+    ValueTask<EmulatorScanResult> ScanAsync(string rootId, CancellationToken cancellationToken = default);
+}
+
+public interface IIncrementalSaveSourceProvider : ISaveSourceProvider
+{
+    IAsyncEnumerable<EmulatorScanUpdate> ScanIncrementalAsync(string rootId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Portable source catalog; persisted IDs are deliberately stable and append-only.</summary>
+public static class SaveSourceCatalog
+{
+    private static readonly IReadOnlyList<SaveSourceDefinition> AllSources =
+    [
+        new(EmulatorKind.RetroArch, "RetroArch", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "retroarch"),
+        new(EmulatorKind.MelonDS, "melonDS", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "melonds"),
+        new(EmulatorKind.Azahar, "Azahar", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "azahar"),
+        new(EmulatorKind.Eden, "Eden", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "eden"),
+        new(EmulatorKind.Linkboy, "Linkboy", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "linkboy"),
+        new(EmulatorKind.Dolphin, "Dolphin", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "dolphin"),
+        new(EmulatorKind.DraStic, "DraStic", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "drastic"),
+        new(EmulatorKind.PizzaBoyGba, "Pizza Boy GBA", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "pizzaboy"),
+        new(EmulatorKind.PizzaBoyGbc, "Pizza Boy GBC", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "pizzaboy"),
+        new(EmulatorKind.CitraMmj, "Citra MMJ", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "azahar"),
+        new(EmulatorKind.MyBoy, "My Boy!", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "platform-gba"),
+        new(EmulatorKind.MyOldBoy, "My OldBoy!", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "platform-gb"),
+        new(EmulatorKind.PokeDaisy, "PokeDaisy", SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "storage"),
+        new(EmulatorKind.LinkedFile, "Individual save file", SaveSourceType.IndividualFile, SaveAccessMode.ReadWrite, true, true, true, "file"),
+        new(EmulatorKind.ValhallNative, "Valhall Native", SaveSourceType.NativeLauncher, SaveAccessMode.ReadOnly, false, false, false, "eden"),
+        new(EmulatorKind.Fulldex, "Fulldex", SaveSourceType.NativeLauncher, SaveAccessMode.ReadWrite, true, true, true, "storage"),
+        new(EmulatorKind.ManualFolder, "Manual folder", SaveSourceType.ManualFolder, SaveAccessMode.ReadWrite, true, true, true, "folder"),
+    ];
+
+    public static IReadOnlyList<SaveSourceDefinition> Definitions => AllSources;
+    public static SaveSourceDefinition Get(EmulatorKind kind) =>
+        AllSources.FirstOrDefault(source => source.Id == kind)
+        ?? new SaveSourceDefinition(kind, kind.ToString(), SaveSourceType.Emulator, SaveAccessMode.ReadWrite, true, true, true, "storage");
 }
 
 /// <summary>A persistable SAF folder grant, opaque to the domain layer.</summary>
@@ -52,7 +117,8 @@ public sealed record DetectedSave(
     string? Language = null,
     bool IsCopy = false,
     int? TrainerId = null,
-    SaveDexDigest? Dex = null)
+    SaveDexDigest? Dex = null,
+    SaveAccessMode AccessMode = SaveAccessMode.ReadWrite)
 {
     // IsCopy: found in a backup or hidden folder, or named as a backup (see SaveNoise). It
     // starts in Hidden saves rather than on the shelf, until the player shows it.
