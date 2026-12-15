@@ -465,6 +465,60 @@ public static class DsChrome
     public static View Footer(params (string Button, string Label, Action? OnTap)[] hints)
         => Kit.HintBar(hints);
 
+    /// <summary>Portrait-only two-row hint footer. The landscape hint bar remains the original one-row view.</summary>
+    public static View PortraitFooter(params (string Button, string Label, Action? OnTap)[] hints)
+    {
+        var grid = new Grid
+        {
+            BackgroundColor = UiTokens.ToolFill,
+            Padding = new Thickness(8, 5),
+            ColumnSpacing = 4,
+            RowSpacing = 2,
+            ColumnDefinitions = [new(GridLength.Star), new(GridLength.Star), new(GridLength.Star)],
+            RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto)],
+        };
+        for (var i = 0; i < hints.Length; i++)
+        {
+            var (button, label, onTap) = hints[i];
+            var labelView = new Label
+            {
+                Text = Kit.Tidy(label),
+                FontFamily = PixelFont,
+                FontSize = UiTokens.TextLabel,
+                TextColor = UiTokens.Ink0,
+                VerticalTextAlignment = TextAlignment.Center,
+                LineBreakMode = LineBreakMode.WordWrap,
+                MaxLines = 2,
+            };
+            var item = new Grid
+            {
+                ColumnDefinitions = [new(GridLength.Auto), new(GridLength.Star)],
+                ColumnSpacing = 5,
+                Padding = new Thickness(3, 2),
+                MinimumHeightRequest = 44,
+                HorizontalOptions = LayoutOptions.Fill,
+                VerticalOptions = LayoutOptions.Fill,
+                Children = { Kit.GlyphKey(button), labelView },
+            };
+            Grid.SetColumn(labelView, 1);
+            if (onTap is not null)
+            {
+                var tap = new TapGestureRecognizer();
+                tap.Tapped += (_, _) => onTap();
+                item.GestureRecognizers.Add(tap);
+            }
+            grid.Add(item, i % 3, i / 3);
+        }
+        return new Border
+        {
+            BackgroundColor = UiTokens.ToolFill,
+            Stroke = UiTokens.ShellEdge,
+            StrokeThickness = UiTokens.PanelEdge,
+            StrokeShape = new RoundRectangle { CornerRadius = UiTokens.PanelRadius },
+            Content = grid,
+        };
+    }
+
     /// <summary>
     /// The logo's navy/cobalt grid behind every global menu body. With <paramref name="scene"/>
     /// (the main pages: Home, the boxes, the Bank) a color scheme's own pixel scene replaces it;

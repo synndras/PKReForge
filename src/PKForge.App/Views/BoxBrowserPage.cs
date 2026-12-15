@@ -267,16 +267,18 @@ public sealed partial class BoxBrowserPage : ContentPage, IPadPagingHandler, IPa
         _storageContent.RowDefinitions.Clear();
         if (portrait)
         {
-            _inspectorOpen = false;
+            _inspectorOpen = true;
             _storageContent.ColumnDefinitions.Add(new(GridLength.Star));
-            _storageContent.RowDefinitions.Add(new(GridLength.Star));
-            _storageContent.RowDefinitions.Add(new(GridLength.Star));
+            // Preserve the six-by-five box while giving its full existing editor a scrollable
+            // area below it. No landscape row or column sizing is changed.
+            _storageContent.RowDefinitions.Add(new(new GridLength(0.95, GridUnitType.Star)));
+            _storageContent.RowDefinitions.Add(new(new GridLength(1.2, GridUnitType.Star)));
             _storageContent.Padding = new Thickness(10, 12);
             Grid.SetColumn(screen, 0);
             Grid.SetRow(screen, 0);
             Grid.SetColumn(_sidePanel, 0);
             Grid.SetRow(_sidePanel, 1);
-            _sidePanel.IsVisible = false;
+            _sidePanel.IsVisible = true;
         }
         else
         {

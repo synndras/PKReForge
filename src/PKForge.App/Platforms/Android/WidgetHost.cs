@@ -59,7 +59,7 @@ public static class WidgetHost
     }
 
     /// <summary>The broadcast a provider receives for a delayed repaint (see <see cref="ScheduleRetries"/>).</summary>
-    public const string RetryAction = "org.pkforge.app.WIDGET_RETRY";
+    public const string RetryAction = "com.synndras.pkforgenexus.WIDGET_RETRY";
 
     /// <summary>
     /// Asks Android to send <paramref name="provider"/> two more repaints, about 5 and 30 seconds from

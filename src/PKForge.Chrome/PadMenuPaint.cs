@@ -37,34 +37,39 @@ public static class PadMenuPaint
     private const float FootHeight = 76f;
     private const float Pad = 28f;
 
-    private static float RowHeight(PadMenuScene s) =>
-        s.Columns > 1 ? (s.Lines.Any(l => l.Detail is { Length: > 0 }) ? 92f : 74f) : s.Lines.Any(l => l.Detail is { Length: > 0 }) ? 100f : 82f;
+    private static float RowHeight(PadMenuScene s, bool portrait = false) => portrait
+        ? s.Lines.Any(l => l.Detail is { Length: > 0 }) ? 124f : 112f
+        : s.Columns > 1 ? (s.Lines.Any(l => l.Detail is { Length: > 0 }) ? 92f : 74f) : s.Lines.Any(l => l.Detail is { Length: > 0 }) ? 100f : 82f;
 
     private static float PanelWidth(int columns) => columns switch { 1 => 980f, 2 => 1360f, _ => 1640f };
 
     public static PadMenuHits Paint(SKCanvas c, SKImageInfo info, PadMenuScene scene, SKTypeface face)
     {
-        var unit = info.Width / DesignWidth;
+        var portrait = info.Height > info.Width;
+        // Portrait uses a height-based design surface, so the menu can occupy most of the
+        // phone width. Landscape keeps its approved 1920-unit scale and all prior geometry.
+        var unit = portrait ? info.Height / 1080f : info.Width / DesignWidth;
+        var designWidth = portrait ? info.Width / unit : DesignWidth;
         var height = info.Height / unit;
         c.Save();
         c.Scale(unit);
 
-        using var title = new SKFont(face, 44f);
-        using var label = new SKFont(face, 36f);
-        using var detail = new SKFont(face, 27f);
-        using var body = new SKFont(face, 31f);
+        using var title = new SKFont(face, portrait ? 40f : 44f);
+        using var label = new SKFont(face, portrait ? 36f : 36f);
+        using var detail = new SKFont(face, portrait ? 25f : 27f);
+        using var body = new SKFont(face, portrait ? 29f : 31f);
 
-        var width = PanelWidth(scene.Columns);
+        var width = portrait ? designWidth - 32f : PanelWidth(scene.Columns);
         List<string> WrapAt(float w) => string.IsNullOrEmpty(scene.Message) ? [] : [.. scene.Message.Split('\n').SelectMany(p => p.Length == 0 ? [""] : Wrap(p, body, w - 2 * Pad - 12f))];
         var message = WrapAt(width);
         // A long explanation over a short list gets the wide panel: fewer lines, nothing cut.
-        if (message.Count > 5 && width < PanelWidth(2))
+        if (!portrait && message.Count > 5 && width < PanelWidth(2))
         {
             width = PanelWidth(2);
             message = WrapAt(width);
         }
         var inner = width - 2 * Pad;
-        var rowHeight = RowHeight(scene);
+        var rowHeight = RowHeight(scene, portrait);
         var rows = (scene.Lines.Count + scene.Columns - 1) / scene.Columns;
         // The message never pushes the choices off the screen: past what fits beside at least
         // two rows of choices, it is read in pages (a tap on it or L/R turns them).
@@ -77,7 +82,7 @@ public static class PadMenuPaint
         var room = height - 48f - BannerHeight - Pad - messageHeight - FootHeight - Pad;
         var visible = Math.Max(1, Math.Min(rows, (int)(room / rowHeight)));
         var panelHeight = BannerHeight + Pad + messageHeight + visible * rowHeight + FootHeight + 12f;
-        var panel = SKRect.Create((DesignWidth - width) / 2f, MathF.Max(24f, (height - panelHeight) / 2f), width, panelHeight);
+        var panel = SKRect.Create((designWidth - width) / 2f, MathF.Max(24f, (height - panelHeight) / 2f), width, panelHeight);
 
         // The panel: fill and a double rim, as the cards.
         using (var fill = new SKPaint { Color = T.PanelFill, IsAntialias = true }) c.DrawRoundRect(panel, 26f, 26f, fill);
@@ -142,26 +147,41 @@ public static class PadMenuPaint
             }
             var item = scene.Lines[i];
             var ink = focused ? T.ChipInk : T.Value;
-            var left = row.Left + 26f;
-            var icon = SKRect.Create(left, row.MidY - 30f, 60f, 60f);
+            var left = row.Left + (portrait ? 16f : 26f);
+            var iconSize = portrait ? 64f : 60f;
+            var icon = SKRect.Create(left, row.MidY - iconSize / 2f, iconSize, iconSize);
             if (item.Icon is { } image)
             {
                 c.DrawImage(image, Fit(image, icon), sampling);
-                left += 78f;
+                left += portrait ? 80f : 78f;
             }
             else if (item.Glyph is { Length: > 0 } glyph)
             {
-                using (var badge = Parallelogram(SKRect.Create(left, row.MidY - 22f, 52f, 44f), 10f))
+                var badgeWidth = portrait ? 56f : 52f;
+                var badgeHeight = portrait ? 50f : 44f;
+                using (var badge = Parallelogram(SKRect.Create(left, row.MidY - badgeHeight / 2f, badgeWidth, badgeHeight), 10f))
                 {
                     using var paint = new SKPaint { Color = (item.Accent ?? T.Rim).WithAlpha(focused ? (byte)255 : (byte)200), IsAntialias = true };
                     c.DrawPath(badge, paint);
                     Outline(c, badge, Pksm.Ink, 2f);
                 }
-                Centered(c, glyph, left + 26f, row.MidY, detail, Pksm.Ink);
-                left += 70f;
+                Centered(c, glyph, left + badgeWidth / 2f, row.MidY, detail, Pksm.Ink);
+                left += portrait ? 72f : 70f;
             }
-            var max = row.Right - 26f - left;
-            if (item.Detail is { Length: > 0 } more)
+            var max = row.Right - (portrait ? 16f : 26f) - left;
+            if (portrait)
+            {
+                var labelLines = Wrap(item.Label, label, max).Take(item.Detail is { Length: > 0 } ? 2 : 3).ToArray();
+                var hasDetail = item.Detail is { Length: > 0 };
+                var labelStep = hasDetail ? 29f : 30f;
+                var labelCenter = hasDetail ? row.MidY - 12f : row.MidY;
+                var labelTop = labelCenter - (labelLines.Length - 1) * labelStep / 2f;
+                for (var line = 0; line < labelLines.Length; line++)
+                    Text(c, labelLines[line], left, labelTop + line * labelStep, label, ink, max);
+                if (item.Detail is { Length: > 0 } portraitDetail)
+                    Text(c, portraitDetail, left, row.Bottom - 15f, detail, focused ? T.ChipInk.WithAlpha(210) : T.SubInk, max);
+            }
+            else if (item.Detail is { Length: > 0 } more)
             {
                 Text(c, item.Label, left, row.MidY - 17f, label, ink, max);
                 Text(c, more, left, row.MidY + 21f, detail, focused ? T.ChipInk.WithAlpha(210) : T.SubInk, max);

@@ -15,6 +15,10 @@ public sealed partial class HomePage : ContentPage, IPadHandler
     private readonly SavePickerViewModel _viewModel;
     private ScrollView _shelf = null!;
     private HorizontalStackLayout _shelfItems = null!;
+    private CollectionView _portraitShelf = null!;
+    private Grid _shelfViewport = null!;
+    private ContentView _footerHost = null!;
+    private bool _portraitMode;
     private int _shelfIndex = -1;
     private DsCard[] _cards = [];
     private readonly StatusToast _toast = new();
@@ -68,7 +72,8 @@ public sealed partial class HomePage : ContentPage, IPadHandler
             VerticalOptions = LayoutOptions.Center,
         };
         BindableLayout.SetItemsSource(_shelfItems, _viewModel.Groups);
-        BindableLayout.SetItemTemplate(_shelfItems, new DataTemplate(BuildCartridgeTile));
+        var cartridgeTemplate = new DataTemplate(BuildCartridgeTile);
+        BindableLayout.SetItemTemplate(_shelfItems, cartridgeTemplate);
         _shelf = new ScrollView
         {
             Orientation = ScrollOrientation.Horizontal,
@@ -77,13 +82,29 @@ public sealed partial class HomePage : ContentPage, IPadHandler
             VerticalOptions = LayoutOptions.Center,
             Content = _shelfItems,
         };
+        _portraitShelf = new CollectionView
+        {
+            ItemsSource = _viewModel.Groups,
+            ItemsLayout = new GridItemsLayout(2, ItemsLayoutOrientation.Vertical)
+            {
+                HorizontalItemSpacing = 8,
+                VerticalItemSpacing = 8,
+            },
+            ItemTemplate = new DataTemplate(BuildPortraitCartridgeTile),
+            ItemSizingStrategy = ItemSizingStrategy.MeasureAllItems,
+            SelectionMode = SelectionMode.None,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Default,
+            IsVisible = false,
+        };
+        BlockNativeFocus(_portraitShelf);
+        _shelfViewport = new Grid { Children = { _shelf, _portraitShelf } };
         var shelfArea = new Grid
         {
             RowSpacing = 6,
             RowDefinitions = [new(GridLength.Auto), new(GridLength.Star)],
-            Children = { headerRow, _shelf },
+            Children = { headerRow, _shelfViewport },
         };
-        Grid.SetRow(_shelf, 1);
+        Grid.SetRow(_shelfViewport, 1);
         BlockNativeFocus(_shelf);
         // A short screen (a 20:9 phone in landscape) leaves the shelf less height than a
         // cartridge: the cartridges get shorter (their third line goes) instead of losing
@@ -117,9 +138,26 @@ public sealed partial class HomePage : ContentPage, IPadHandler
         };
         Grid.SetRow(cards, 1);
         ResponsiveLayoutMode? layoutMode = null;
+        (string Button, string Label, Action? OnTap)[] footerHints =
+        [
+            ("A", "Open", () => OnPadButton(PadButton.A)),
+            // The cartridge identity menu (rename, color, which game): B on the pad, a hold by touch.
+            ("B", "Edit game · hold", () =>
+            {
+                if ((uint)_shelfIndex < (uint)_viewModel.Groups.Count) _ = ShowSaveMenuAsync(_viewModel.Groups[_shelfIndex]);
+            }),
+            ("L", "Filter", () => _ = ShowFilterMenuAsync()),
+            ("Y", "Link", () => _ = ShowLinkMenuAsync()),
+            ("X", "File", () => _ = LinkFileAsync()),
+            ("+", "Settings", () => _ = ShowSettingsAsync()),
+        ];
         void ApplyHomeLayout()
         {
             var next = ResponsiveLayout.Classify(body.Width, body.Height);
+            _portraitMode = next == ResponsiveLayoutMode.PortraitPhone;
+            _shelf.IsVisible = !_portraitMode;
+            _portraitShelf.IsVisible = _portraitMode;
+            _footerHost.Content = _portraitMode ? DsChrome.PortraitFooter(footerHints) : DsChrome.Footer(footerHints);
             if (next == layoutMode) return;
             layoutMode = next;
             var columns = ResponsiveLayout.HomeNavigationColumns(next);
@@ -138,27 +176,15 @@ public sealed partial class HomePage : ContentPage, IPadHandler
         body.SizeChanged += (_, _) => ApplyHomeLayout();
         var bodyHost = new Grid { Children = { DsChrome.GridBackground(scene: true), body } };
 
-        var footer = DsChrome.Footer(
-            ("A", "Open", () => OnPadButton(PadButton.A)),
-            // The cartridge identity menu (rename, color, which game): B on the pad, a hold by touch.
-            ("B", "Edit game · hold", () =>
-            {
-                if ((uint)_shelfIndex < (uint)_viewModel.Groups.Count) _ = ShowSaveMenuAsync(_viewModel.Groups[_shelfIndex]);
-            }),
-            ("L", "Filter", () => _ = ShowFilterMenuAsync()),
-            ("Y", "Link", () => _ = ShowLinkMenuAsync()),
-            ("X", "File", () => _ = LinkFileAsync()),
-            ("+", "Settings", () => _ = ShowSettingsAsync()));
-
-
         var root = new Grid
         {
             RowDefinitions = [new(GridLength.Auto), new(GridLength.Auto), new(GridLength.Star), new(GridLength.Auto)],
-            Children = { DsChrome.TitleBar(), DsChrome.StatusStrip("PKForge", "Offline"), bodyHost, footer },
+            Children = { DsChrome.TitleBar(), DsChrome.StatusStrip("PKForge", "Offline"), bodyHost },
         };
         Grid.SetRow((View)root.Children[1], 1);
         Grid.SetRow(bodyHost, 2);
-        Grid.SetRow(footer, 3);
+        _footerHost = new ContentView();
+        root.Add(_footerHost, 0, 3);
 
         _hostGrid = new Grid { Children = { root } };
         _hostGrid.Add(_toast);
@@ -445,15 +471,21 @@ public sealed partial class HomePage : ContentPage, IPadHandler
     {
         switch (button)
         {
+            case PadButton.Down when _zone == 0 && _portraitMode && _shelfIndex < 0 && _viewModel.Groups.Count > 0:
+                return MoveShelf(0);
+            case PadButton.Down when _zone == 0 && _portraitMode && _shelfIndex + 2 < _viewModel.Groups.Count:
+                return MoveShelf(2);
             case PadButton.Down when _zone == 0: _zone = 1; return FocusCard(0);
             case PadButton.Up when _zone == 1: _zone = 0; ClearCardFocus(); return true;
+            case PadButton.Up when _zone == 0 && _portraitMode && _shelfIndex >= 2:
+                return MoveShelf(-2);
             case PadButton.Up when _zone == 0: FocusAchievements(true); return true;
             case PadButton.Down when _zone == 2: FocusAchievements(false); return true;
             case PadButton.Left or PadButton.Right or PadButton.Up when _zone == 2: return true;
             case PadButton.A when _zone == 2: _ = ShowAchievementsAsync(); return true;
             // Below the cards: the status line's facts, each leading to its place.
-            case PadButton.Left: return _zone == 0 ? MoveShelf(-1) : FocusCard(_cardIndex - 1);
-            case PadButton.Right: return _zone == 0 ? MoveShelf(1) : FocusCard(_cardIndex + 1);
+            case PadButton.Left: return _zone == 0 ? MoveShelfHorizontally(-1) : FocusCard(_cardIndex - 1);
+            case PadButton.Right: return _zone == 0 ? MoveShelfHorizontally(1) : FocusCard(_cardIndex + 1);
             case PadButton.A:
                 if (_zone == 1) { _cards[_cardIndex].Tapped?.Invoke(); return true; }
                 return OpenShelfSelection();
@@ -491,7 +523,11 @@ public sealed partial class HomePage : ContentPage, IPadHandler
         var selected = _viewModel.Groups[_shelfIndex];
         for (var i = 0; i < _viewModel.Groups.Count; i++)
             _viewModel.Groups[i].IsSelected = i == _shelfIndex;
-        if (_shelfIndex < _shelfItems.Children.Count && _shelfItems.Children[_shelfIndex] is View selectedView)
+        if (_portraitMode)
+        {
+            _portraitShelf.ScrollTo(selected, position: ScrollToPosition.MakeVisible, animate: Environment.TickCount64 - _lastShelfMoveMs >= 200);
+        }
+        else if (_shelfIndex < _shelfItems.Children.Count && _shelfItems.Children[_shelfIndex] is View selectedView)
         {
             var centeredX = Math.Max(0, selectedView.X - Math.Max(0, (_shelf.Width - selectedView.Width) / 2));
             // Smooth scroll for single steps; snap while the pad repeats fast. Overlapping
@@ -504,6 +540,14 @@ public sealed partial class HomePage : ContentPage, IPadHandler
         var state = IPlatformApplication.Current?.Services.GetService<SecondScreenState>();
         if (state is not null) state.PreviewGame = selected.Save;
         return true;
+    }
+
+    private bool MoveShelfHorizontally(int delta)
+    {
+        if (!_portraitMode || _shelfIndex < 0) return MoveShelf(delta);
+        var column = _shelfIndex % 2;
+        if (delta < 0 && column == 0 || delta > 0 && column == 1) return true;
+        return MoveShelf(delta);
     }
 
     private long _lastShelfMoveMs;
@@ -1435,7 +1479,11 @@ public sealed partial class HomePage : ContentPage, IPadHandler
             if (fit.TryGetTarget(out var apply)) apply();
     }
 
-    private View BuildCartridgeTile()
+    private View BuildCartridgeTile() => BuildCartridgeTile(portrait: false);
+
+    private View BuildPortraitCartridgeTile() => BuildCartridgeTile(portrait: true);
+
+    private View BuildCartridgeTile(bool portrait)
     {
         const double cartWidth = 76;
         const double cartHeight = 84;
@@ -1553,6 +1601,11 @@ public sealed partial class HomePage : ContentPage, IPadHandler
 
         var name = ShelfLine(UiTokens.TextLabel, UiTokens.Ink0);
         name.FontFamily = DsChrome.PixelFont;
+        if (portrait)
+        {
+            name.MaxLines = 2;
+            name.LineBreakMode = LineBreakMode.WordWrap;
+        }
         name.SetBinding(Label.TextProperty, nameof(SaveCard.ShelfTitle));
 
         var trainer = ShelfLine(UiTokens.TextSmall, UiTokens.Ink1);
@@ -1600,7 +1653,8 @@ public sealed partial class HomePage : ContentPage, IPadHandler
             Children = { iconHost, name, trainer, detail },
         }, padding: TilePadding);
         card.WidthRequest = TileInnerWidth + 2 * TilePadding;
-        card.HeightRequest = CartridgeTileHeight;
+        card.HeightRequest = portrait ? -1 : CartridgeTileHeight;
+        card.MinimumHeightRequest = portrait ? CartridgeTileHeight : -1;
         // Shorter tiles on a short screen: the detail line (about 18) goes first, then the carts get lower.
         void Fit()
         {
@@ -1611,12 +1665,15 @@ public sealed partial class HomePage : ContentPage, IPadHandler
             backFar.HeightRequest = carts;
             backNear.HeightRequest = carts;
             iconHost.HeightRequest = carts;
-            card.HeightRequest = CartridgeTileHeight - shortBy;
+            card.HeightRequest = portrait ? -1 : CartridgeTileHeight - shortBy;
         }
-        Action fit = Fit;
-        card.SetValue(ShelfFitProperty, fit);
-        _shelfTileFits.Add(new WeakReference<Action>(fit));
-        if (_shelfShortBy > 0) Fit();
+        if (!portrait)
+        {
+            Action fit = Fit;
+            card.SetValue(ShelfFitProperty, fit);
+            _shelfTileFits.Add(new WeakReference<Action>(fit));
+            if (_shelfShortBy > 0) Fit();
+        }
 
         card.Triggers.Add(new DataTrigger(typeof(Border))
         {

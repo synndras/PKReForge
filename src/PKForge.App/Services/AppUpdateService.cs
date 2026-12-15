@@ -209,9 +209,9 @@ public sealed class AppUpdateService
 [Android.Content.BroadcastReceiver(Enabled = true, Exported = false)]
 public sealed class UpdateInstallReceiver : Android.Content.BroadcastReceiver
 {
-    public const string ActionName = "org.pkforge.app.UPDATE_INSTALL_RESULT";
-    public const string ExtraApkPath = "org.pkforge.app.UPDATE_APK";
-    public const string ExtraAskedUser = "org.pkforge.app.UPDATE_ASKED_USER";
+    public const string ActionName = "com.synndras.pkforgenexus.UPDATE_INSTALL_RESULT";
+    public const string ExtraApkPath = "com.synndras.pkforgenexus.UPDATE_APK";
+    public const string ExtraAskedUser = "com.synndras.pkforgenexus.UPDATE_ASKED_USER";
     public const int RequestCode = 4701;
 
     /// <summary>Raised on the main thread when Android refused the update even with its own

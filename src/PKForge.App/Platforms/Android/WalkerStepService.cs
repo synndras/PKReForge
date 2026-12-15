@@ -35,7 +35,7 @@ namespace PKForge.App;
 /// minutes behind the steps, and a restart loses what the hub held since its last batch.
 /// </para>
 /// </summary>
-[Service(Name = "org.pkforge.app.WalkerStepService", Exported = false, ForegroundServiceType = ForegroundService.TypeHealth)]
+[Service(Name = "com.synndras.pkforgenexus.WalkerStepService", Exported = false, ForegroundServiceType = ForegroundService.TypeHealth)]
 public sealed class WalkerStepService : Service
 {
     private const int NoticeId = 0x5741_4C4B; // "WALK"
@@ -518,7 +518,7 @@ public sealed class WalkerStepService : Service
 /// the app closed. Enabled only while one does (<see cref="Enable"/>): otherwise PKForge is not
 /// woken at boot at all.
 /// </summary>
-[BroadcastReceiver(Name = "org.pkforge.app.WalkerBootReceiver", Enabled = false, Exported = true)]
+[BroadcastReceiver(Name = "com.synndras.pkforgenexus.WalkerBootReceiver", Enabled = false, Exported = true)]
 [IntentFilter(new[] { Intent.ActionBootCompleted, Intent.ActionMyPackageReplaced })]
 public sealed class WalkerBootReceiver : BroadcastReceiver
 {

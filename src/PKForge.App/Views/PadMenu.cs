@@ -74,7 +74,7 @@ public sealed class PadMenu : IPadHandler
         _router = IPlatformApplication.Current?.Services.GetService<GamepadRouter>();
         // Columns by what the labels need, as before: short labels in a long list share rows.
         var longest = options.Length == 0 ? 0 : options.Max(o => o.Label.Length);
-        _columns = options.Length switch
+        _columns = host.Height > host.Width ? 1 : options.Length switch
         {
             <= 4 => 1,
             <= 12 => longest > 24 ? 1 : 2,

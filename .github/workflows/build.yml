@@ -72,7 +72,7 @@ jobs:
       - name: Verify permanent release signature
         if: github.ref_type == 'tag'
         run: |
-          expected="3D:99:CA:9E:DD:07:28:47:AD:40:3B:DC:A8:9A:54:D2:A6:4A:A6:77:26:2E:38:23:C7:CD:F1:E6:E0:E7:01:E7"
+          expected="CC:C9:45:02:D1:E1:96:11:A4:18:00:C5:98:CB:91:C8:76:5E:4F:1D:81:2C:C3:58:C5:C8:D3:C4:91:23:3A:B4"
           actual=$(keytool -printcert -jarfile "${{ steps.apk.outputs.path }}" | tr -d '\r' | grep -m1 'SHA256:')
           echo "$actual"
           echo "$actual" | grep -Fq "$expected"
@@ -91,5 +91,5 @@ jobs:
         with:
           name: PKForge Nexus ${{ steps.apk.outputs.version }}
           files: ${{ steps.apk.outputs.name }}
-          body_path: docs/RELEASE_NOTES_0.0.1.md
+          body_path: docs/RELEASE_NOTES_0.0.2.md
           prerelease: true

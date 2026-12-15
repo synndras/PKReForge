@@ -26,7 +26,7 @@ Every screen, every emulator and every feature is explained with screenshots in 
 
 Not affiliated with Nintendo, Game Freak, or The Pokémon Company.
 
-PKForge Nexus is the ReForge fork of PKForge, targeting the `0.0.1` pre-release.
+PKForge Nexus is the ReForge fork of PKForge, targeting the `0.0.2` pre-release.
 It preserves PKForge's upstream credits and GPL license. It is not affiliated with
 Valhall Native or Fulldex.
 
@@ -199,7 +199,7 @@ You can also open a single save file directly, like one exported from Afterplay.
 
 ## Installation
 
-Download a PKForge Nexus APK from this fork's [Releases](https://github.com/synndras/PKReForge/releases) when one is published and allow installs from unknown sources. First run walks you through linking an emulator or opening a single save file. This fork's `0.0.1` pre-release is still under validation; do not use an upstream PKForge APK as a substitute.
+Download a PKForge Nexus APK from this fork's [Releases](https://github.com/synndras/PKReForge/releases) and allow installs from unknown sources. First run walks you through linking an emulator or opening a single save file. PKForge Nexus `0.0.2` uses an independent Android application ID, so it installs alongside the original PKForge app and keeps private app data separate.
 
 New to PKForge? Start with [Getting Started](https://github.com/sofianeelhor/PKForge/wiki/Getting-Started).
 If PKForge finds no saves, the folder picked is usually the wrong one: see

@@ -8,19 +8,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.0.1</Version>
-    <AssemblyVersion>0.0.1.0</AssemblyVersion>
-    <FileVersion>0.0.1.0</FileVersion>
-    <InformationalVersion>0.0.1-pre</InformationalVersion>
-    <ApplicationId>org.pkforge.app</ApplicationId>
+    <Version>0.0.2</Version>
+    <AssemblyVersion>0.0.2.0</AssemblyVersion>
+    <FileVersion>0.0.2.0</FileVersion>
+    <InformationalVersion>0.0.2-pre</InformationalVersion>
+    <ApplicationId>com.synndras.pkforgenexus</ApplicationId>
     <ApplicationTitle>PKForge Nexus</ApplicationTitle>
-    <ApplicationVersion>325</ApplicationVersion>
-    <ApplicationDisplayVersion>0.0.1</ApplicationDisplayVersion>
+    <ApplicationVersion>326</ApplicationVersion>
+    <ApplicationDisplayVersion>0.0.2</ApplicationDisplayVersion>
     <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
   </PropertyGroup>
   <PropertyGroup Condition="'$(DiagnosticBuild)' == 'true'">
     <!-- Diagnostic builds install beside production and cannot overwrite its app-private data. -->
-    <ApplicationId>org.pkforge.app.debug</ApplicationId>
+    <ApplicationId>com.synndras.pkforgenexus.debug</ApplicationId>
     <ApplicationTitle>PKForge Diagnostics</ApplicationTitle>
     <DefineConstants>$(DefineConstants);DIAGNOSTIC</DefineConstants>
     <!-- Diagnostic APKs are sideloaded, not deployed by an IDE. Fast Deployment
